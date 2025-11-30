@@ -6,6 +6,59 @@ import (
 	"testing"
 )
 
+func TestNormalizeURL(t *testing.T) {
+	tests := []struct {
+		name     string
+		inputURL string
+		expected string
+	}{
+		{
+			name:     "remove scheme",
+			inputURL: "https://blog.boot.dev/path",
+			expected: "blog.boot.dev/path",
+		},
+		{
+			name:     "remove www and scheme",
+			inputURL: "http://www.example.com/test",
+			expected: "www.example.com/test",
+		},
+		{
+			name:     "no scheme",
+			inputURL: "example.com/home",
+			expected: "example.com/home",
+		},
+		{
+			name:     "with port",
+			inputURL: "https://example.com:8080/page",
+			expected: "example.com:8080/page",
+		},
+		{
+			name:     "only domain",
+			inputURL: "https://example.com",
+			expected: "example.com",
+		},
+		{
+			name:     "complex path",
+			inputURL: "http://sub.domain.com/path/to/resource?query=123",
+			expected: "sub.domain.com/path/to/resource",
+		},
+	}
+
+	for i, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			actual, err := normalizeURL(tc.inputURL)
+			if err != nil {
+				t.Errorf("Test %v - '%s' FAIL: unexpected error: %v", i, tc.name, err)
+				return
+			}
+
+			if actual != tc.expected {
+				t.Errorf("Test %v - %s FAIL: expected URL: %v, actual: %v", i, tc.name, tc.expected, actual)
+			}
+		})
+	}
+}
+
 func TestGetH1FromHTML(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -296,10 +349,106 @@ func TestGetImagesFromHTML(t *testing.T) {
 				return
 			}
 
-			if len(actual) == 0 && len(tc.expected) == 0 {
-				return
+			if !reflect.DeepEqual(actual, tc.expected) {
+				t.Errorf("Test %v - %s FAIL: expected: %v, actual: %v", i, tc.name, tc.expected, actual)
 			}
+		})
+	}
+}
 
+func TestExtractPageData(t *testing.T) {
+	tests := []struct {
+		name     string
+		url      string
+		html     string
+		expected PageData
+	}{
+		{
+			name: "no data",
+			url:  "https://example.com",
+			html: `
+<html>
+	<body>
+		<span>Test</span>
+	</body>
+</html>
+`,
+			expected: PageData{
+				URL:            "https://example.com",
+				H1:             "",
+				FirstParagraph: "",
+				OutgoingLinks:  []string{},
+				ImageURLs:      []string{},
+			},
+		},
+		{
+			name: "full data",
+			url:  "https://example.com",
+			html: `
+<html>
+	<body>
+		<h1>Main Title</h1>
+		<p>This is the first paragraph.</p>
+		<a href="https://example.com/link1">Link 1</a>
+		<img src="/image.png" alt="Test image">
+	</body>
+</html>
+`,
+			expected: PageData{
+				URL:            "https://example.com",
+				H1:             "Main Title",
+				FirstParagraph: "This is the first paragraph.",
+				OutgoingLinks:  []string{"https://example.com/link1"},
+				ImageURLs:      []string{"https://example.com/image.png"},
+			},
+		},
+		{
+			name: "no images",
+			url:  "https://example.com",
+			html: `
+<html>
+	<body>
+		<h1>Main Title</h1>
+		<main>
+			<p>This is the first paragraph.</p>
+		</main>
+		<a href="/link">Link</a>
+	</body>
+</html>
+`,
+			expected: PageData{
+				URL:            "https://example.com",
+				H1:             "Main Title",
+				FirstParagraph: "This is the first paragraph.",
+				OutgoingLinks:  []string{"https://example.com/link"},
+				ImageURLs:      []string{},
+			},
+		},
+		{
+			name: "no links",
+			url:  "https://example.com",
+			html: `
+<html>
+	<body>
+		<h1>Main Title</h1>
+		<p>This is the first paragraph.</p>
+		<img src="https://example.com/image1.png" alt="Test image 1">
+	</body>
+</html>
+`,
+			expected: PageData{
+				URL:            "https://example.com",
+				H1:             "Main Title",
+				FirstParagraph: "This is the first paragraph.",
+				OutgoingLinks:  []string{},
+				ImageURLs:      []string{"https://example.com/image1.png"},
+			},
+		},
+	}
+
+	for i, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			actual := extractPageData(tc.html, tc.url)
 			if !reflect.DeepEqual(actual, tc.expected) {
 				t.Errorf("Test %v - %s FAIL: expected: %v, actual: %v", i, tc.name, tc.expected, actual)
 			}
