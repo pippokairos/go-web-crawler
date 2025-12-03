@@ -12,6 +12,7 @@ import (
 
 type config struct {
 	pages              map[string]PageData
+	maxPages           int
 	baseURL            *url.URL
 	mu                 *sync.Mutex
 	concurrencyControl chan struct{}
@@ -48,7 +49,17 @@ func getHTML(rawURL string) (string, error) {
 	return string(b), nil
 }
 
+func (cfg *config) maxPagesReached() bool {
+	defer func() { cfg.mu.Unlock() }()
+	cfg.mu.Lock()
+	return len(cfg.pages) >= cfg.maxPages
+}
+
 func (cfg *config) crawlPage(rawCurrentURL string) {
+	if cfg.maxPagesReached() {
+		return
+	}
+
 	parsedRawCurrentURL, err := url.Parse(rawCurrentURL)
 	if err != nil {
 		log.Fatalf("Failed to parse current URL: %v", err)

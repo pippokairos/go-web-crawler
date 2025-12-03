@@ -4,23 +4,32 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"strconv"
 	"sync"
 )
 
 func main() {
-	websites := os.Args[1:]
-
-	if len(websites) == 0 {
-		fmt.Println("no website provided")
+	if len(os.Args) < 4 {
+		fmt.Println("usage: go run main.go <website> <max concurrency> <max pages>")
 		os.Exit(1)
 	}
 
-	if len(websites) > 1 {
-		fmt.Println("too many arguments provided")
+	website := os.Args[1]
+	maxConcurrency := os.Args[2]
+	maxPages := os.Args[3]
+
+	maxConcurrencyInt, err := strconv.Atoi(maxConcurrency)
+	if err != nil || maxConcurrencyInt <= 0 {
+		fmt.Println("invalid max concurrency value:", maxConcurrency)
 		os.Exit(1)
 	}
 
-	website := websites[0]
+	maxPagesInt, err := strconv.Atoi(maxPages)
+	if err != nil || maxPagesInt <= 0 {
+		fmt.Println("invalid max pages value:", maxPages)
+		os.Exit(1)
+	}
+
 	fmt.Println("starting crawl of", website)
 
 	websiteURL, err := url.Parse(website)
@@ -31,9 +40,10 @@ func main() {
 
 	cfg := &config{
 		pages:              make(map[string]PageData),
+		maxPages:           maxPagesInt,
 		baseURL:            websiteURL,
 		mu:                 &sync.Mutex{},
-		concurrencyControl: make(chan struct{}, 10),
+		concurrencyControl: make(chan struct{}, maxConcurrencyInt),
 		wg:                 &sync.WaitGroup{},
 	}
 	cfg.crawlPage(website)
