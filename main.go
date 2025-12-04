@@ -49,8 +49,7 @@ func main() {
 	cfg.crawlPage(website)
 	cfg.wg.Wait()
 
-	fmt.Println("crawl complete\npages:")
-	for url := range cfg.pages {
-		fmt.Println(url)
-	}
+	writeCSVReport(cfg.pages, "report.csv")
+
+	fmt.Println("crawl complete")
 }
